@@ -1,0 +1,29 @@
+# Experiment
+name: flow_matching
+out_dir: runs
+seed: 0
+device: cuda  # or cpu
+
+# Model: "class" is the import path, every other key is passed to its constructor
+model:
+  class: models.flow_matching.FlowMatchingModel
+  net: resnet       # resnet (3x3 residual blocks) or convnet (1x1 convs)
+  dim: 256          # channels of the network and size of the time/label embeddings
+  n_layers: 4       # number of conditional layers in the network
+  num_classes: 10   # labels must be 0 .. num_classes-1
+  img_size: 28      # side of the generated images (must match the dataset)
+  patch_size: 4     # img is split into square patches of this size
+  n_steps: 10       # Euler steps when sampling
+
+# Data
+dataset: mnist
+batch_size: 128
+num_workers: 2
+
+# Optimization
+epochs: 50
+lr: 0.001
+
+# Logging
+log_every: 100
+num_samples: 100

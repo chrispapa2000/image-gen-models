@@ -43,5 +43,38 @@ for x in dloader: # x : [B, 1, 28, 28] (mnist images)
     ...
 
 # sampling
-samples, labels = model.sample(n=10) # samples: [10, 1, 28, 28] (sampled images)
+samples, labels = model.sample(n=100) # samples: [100, 1, 28, 28] (sampled images)
 ```
+
+### Flow-Matching Model
+
+A ResNet-based Flow-Matching Model that operates directly on image patches. 
+
+During training, given an image $x$, we sample a time variable $t \in [0,1]$ and noise $z \sim N(0,1)$. We calculate $x_t = x * t + z * (1-t) $. The model is trained to predict $x$ conditioned on $x_t$, $t$ and the label $\in[0,9]$. The Network consists of ResNet layers, each one of which is followed by Adaptive Layer normalization to apply conditioning on $t$ and the label. Having predicted $\hat x$ we can estimate the velocity at $t$ as $u_t = \frac{\hat x - x_t}{1-t}$. This is a velocity field that converts noise into data
+
+During sampling, we start with pure Gaussian noise and a predifined number of steps $n$. We split the interval between 0 and 1 into $n$ evenly spaced steps $t_i$. Then, we iteratively compute $u_t$ using the network and then $x_{t+1} = x_t + u_t \Delta t $, where $\Delta t = \frac{1}{n}$. This sampling procedure converts the initial noise into a sample from the training data distribution, so at the final step, $x_1$ is an image of the desired digit.
+
+In python the model can be used like this:
+
+```py
+from models.flow_matching import FlowMatchingModel
+
+fm_model = FlowMatchingModel(
+    net='resnet', 
+    dim=256, 
+    n_layers=4, 
+    num_classes=10, # mnist classes 
+    img_size=28, 
+    patch_size=4, # images are spatially from [28,28] -> [28/4, 28/4] = [7,7]
+    n_steps=10 # number of steps during generation 
+)
+
+# training 
+for x in dloader: # x : [B, 1, 28, 28] (mnist images)
+    loss_dict = model(x)
+    ...
+
+# sampling
+samples, labels = model.sample(n=100, n_steps=5) # samples: [100, 1, 28, 28] (sampled images), n_steps overrides fm_model.n_steps
+```
+
