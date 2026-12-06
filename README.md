@@ -1,6 +1,6 @@
 # image-gen-models
 
-This repo is an attempt to implement different generative algorithms in PyTorch from scratch - for practive and deeper understanding. For the sake of simplicity and speed, I am applying the models to conditional digit-image generation, using mnist. 
+This repo is an attempt to implement different generative architectures and algorithms, from scratch, only using basic PyTorch layers, for practive and deeper understanding. For the sake of simplicity and speed, I am applying the models to conditional digit-image generation, using mnist. 
 
 Model implementations live under `models/`. Model configs are under `configs/`. You can start a training run with `python train.py configs/{some_config}.yaml`.
 
@@ -65,7 +65,7 @@ fm_model = FlowMatchingModel(
     n_layers=4, 
     num_classes=10, # mnist classes 
     img_size=28, 
-    patch_size=4, # images are spatially from [28,28] -> [28/4, 28/4] = [7,7]
+    patch_size=4, # images are downsampled spatially from [28,28] -> [28/4, 28/4] = [7,7]
     n_steps=10 # number of steps during generation 
 )
 
@@ -90,3 +90,36 @@ recon = Decoder(quantized) # [B, 1, 28, 28]
 
 I have implemented two popular alternatives of this model family, the VQ-VAE (Vector Quantization VAE) and the FSQ-VAE (Finite Scalar Quantization VAE). The two model classes are in `models.vq_vae.VQVAE` and `models.vq_vae.FSQVAE` respectively. You can train them with:
 `python train.py --config configs/{vq_vae.yaml or fsq_vae.yaml}`.
+
+### Causal Transformer
+
+A Causal Transformer can be applied to predict a discrete sequence autoregressively; most commonly text streams in modern LLMs. However we can use a Discrete VAE to convert an image to a sequence of discrete symbols and then apply Causal Transformers to image generation as well. This works as follows:
+
+- An image $x \in R^{1 \times N \times N}$ is converted to a sequence of codes through the Discrete VAE: $C = Quantize(x) \in \{0,K\}^l, l=m*m$, where $p_{\theta}$ represents the 
+Transformer.
+- The Transformer is applied to model $C$ through next-token-prediction: $\hat c = p_{\theta}(C_i |C_{j<i}, label)$.
+- A code sequence produced through the transformer can be decoded into an image, with the discrete VAE's decoder: $\hat x = Decoder(q_{\hat c})$, where $q_{\hat c}$ is the quantized latent that corresponds to the sampled code sequence $\hat c$.
+
+To use this method, you need to train a discrete VAE first (either a VQ-VAE or an FSQ-VAE). having trained one, for example under `runs/fsq_vae`, you can use a causal transformer as follows:
+
+```py
+from models.transformers import CausalTransformer
+
+transformer = CausalTransformer(
+    n_embeds=32, # must match the codebook size of the discrete vae 
+    dim=128, # transformer dimension 
+    hidden_dim=256, # feed-forward layer hidden dim 
+    n_heads=4, # attention heads 
+    n_layers=6, # transformer layers 
+    seq_len=49, # 7 * 7  
+    dvae_dir='runs/fsq_vae', # output dir of the discrete vae training  
+    num_classes=10 # mnist classes
+)
+
+# training 
+for x in dloader: # x : [B, 1, 28, 28] (mnist images)
+    loss_dict = model(x)
+    ...
+
+# sampling
+samples, labels = model.sample(n=100, temp=0.5) # samples: [100, 1, 28, 28] (sampled images), temp is the temperature parameter to use when converting logits to probabilities -> probs = (logits / temp).softmax(dim=-1) 

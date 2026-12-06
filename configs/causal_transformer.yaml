@@ -1,0 +1,30 @@
+# Experiment
+name: causal_transformer
+out_dir: runs
+seed: 0
+device: cuda  # or cpu
+
+# Model: "class" is the import path, every other key is passed to its constructor
+model:
+  class: models.causal_transformer.CausalTransformer
+  dvae_dir: /home/chris/ece/projects/image-gen-models/runs/fsq_vae
+  num_classes: 10  # labels must be 0 .. num_classes-1
+  n_embeds: 32 # must match vqvae number of vectors
+  dim: 128
+  hidden_dim: 256  
+  n_heads: 8
+  n_layers: 4
+  seq_len: 49 # must match number of vectors in the vq-vae latent bottleneck -> 49 = 7x7
+
+# Data
+dataset: mnist
+batch_size: 128
+num_workers: 2
+
+# Optimization
+epochs: 20
+lr: 0.001
+
+# Logging
+log_every: 100
+num_samples: 100
