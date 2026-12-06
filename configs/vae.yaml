@@ -1,0 +1,39 @@
+# Experiment
+name: cvae_kl0.9
+out_dir: runs
+seed: 0
+device: cuda  # or cpu
+
+# Model: "class" is the import path, every other key is passed to its constructor
+model:
+  class: models.vae.VAE
+  z_dim: 16
+  num_classes: 10  # labels must be 0 .. num_classes-1
+  emb_dim: 32      # size of the label embedding in encoder and decoder
+  # loss = l2_weight * L2 + l1_weight * L1 + kl_weight * KL   (kl_weight is the beta of a beta-VAE)
+  l2_weight: 1.0
+  l1_weight: 1.0
+  kl_weight: 0.9
+  # each downsample/upsample halves/doubles the resolution (28 -> 14 -> 7); the decoder must
+  # start with the encoder's last out_channels and upsample as many times as the encoder downsamples
+  encoder_layers:
+    - {in_channels: 32, out_channels: 64, downsample: false}
+    - {in_channels: 64, out_channels: 128, downsample: true}
+    - {in_channels: 128, out_channels: 256, downsample: true}
+  decoder_layers:
+    - {in_channels: 256, out_channels: 128, upsample: true}
+    - {in_channels: 128, out_channels: 64, upsample: true}
+    - {in_channels: 64, out_channels: 64, upsample: false}
+
+# Data
+dataset: mnist
+batch_size: 128
+num_workers: 2
+
+# Optimization
+epochs: 20
+lr: 0.001
+
+# Logging
+log_every: 100
+num_samples: 100
