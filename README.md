@@ -4,7 +4,7 @@ This repo is an attempt to implement different generative algorithms in PyTorch 
 
 Model implementations live under `models/`. Model configs are under `configs/`. You can start a training run with `python train.py configs/{some_config}.yaml`.
 
-Model checkpoints and configs are saved automatically under `config.out_dir/config.name`, by default `runs/{model_name}` (you can change these defaults from the config). The trainer class take care of tensorboard logging, so you can monitor an experiment by running `tensorboard --logdir runs/`. In tensorboard you can also see how sample generation progresses throughout training.
+Model checkpoints and configs are saved automatically under `config.out_dir/config.name`, by default `runs/{model_name}` (you can change these defaults from the config). The trainer class takes care of tensorboard logging, so you can monitor an experiment by running `tensorboard --logdir runs/`. In tensorboard you can also see how sample generation progresses throughout training.
 
 ## Implemented Models
 ### Variational Autoencoder (VAE)
@@ -78,3 +78,15 @@ for x in dloader: # x : [B, 1, 28, 28] (mnist images)
 samples, labels = model.sample(n=100, n_steps=5) # samples: [100, 1, 28, 28] (sampled images), n_steps overrides fm_model.n_steps
 ```
 
+### Discrete VAEs
+A Discrete VAE creates a mapping between Pixel Space (the space of natural images) and a discrete codebook. Thus, using it, we can represent an image $x \in R^{1 \times N \times N}$ as a flat sequence of indices $ C \in \{0, K\}^{m * m}$. N is the spatial dimension of the (square) images, K is the size of the codebook and m is the downsampled spatial dimension of the image latent representation. Discrete VAEs don't constitute generative models on their own, but their flat, compact, discete representation provides a nice interface, to model image generation through discrete priors, like transformers. A discrete VAE's operation can be summarized, in high-level as follows:
+
+```
+input x # [B, 1, 28, 28]
+enc = Encoder(x) # [B, 128, 7, 7]
+quantized, codes = Quantizer(enc) # quantized: [B, 128, 7, 7], codes: [B, 7*7, 1]
+recon = Decoder(quantized) # [B, 1, 28, 28]
+```
+
+I have implemented two popular alternatives of this model family, the VQ-VAE (Vector Quantization VAE) and the FSQ-VAE (Finite Scalar Quantization VAE). The two model classes are in `models.vq_vae.VQVAE` and `models.vq_vae.FSQVAE` respectively. You can train them with:
+`python train.py --config configs/{vq_vae.yaml or fsq_vae.yaml}`.
