@@ -133,7 +133,7 @@ During training, given the image codes $C = \{C_i, i=1,...,l\}$ and a random mas
 
 At inference, we start with all codes masked out and a predifined number of timesteps. Then, at each timestep, we predict a token $\hat C_i$ at all masked positions. Each one of this tokens is sampled with a probability $P_i$ according to the output distribution of the model, at this position. We treat the probabilities as confidence scores, we keep the most confident tokens unmasked and remask the remaining ones, to predict in a future timestep. The number of tokens to unmask at each timestep can be fixed (uniformely split between timesteps) or defined by some schedule. In this project I am using  a cosine schedule, that unmasks fewer tokens at the beginning of generation and increases the rate of unmasking at the end. 
 
-The above algorithm closely follows the techniques proposed [MaskGIT](https://arxiv.org/pdf/2202.04200).
+The above algorithm closely follows the techniques proposed in [MaskGIT](https://arxiv.org/pdf/2202.04200).
 
 As in the case of the Causal Transformer, to use this model, you need to train a discrete VAE first (either a VQ-VAE or an FSQ-VAE). having trained one, for example under `runs/fsq_vae`, you can use the Masked Generative Transformer as follows:
 
