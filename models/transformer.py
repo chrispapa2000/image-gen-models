@@ -198,3 +198,93 @@ class CausalTransformer(TransformerPrior):
         # compute loss
         return self.compute_loss(logits, ids)
 
+class MaskedTransformer(TransformerPrior):
+    def __init__(self, n_embeds, dim, hidden_dim, n_heads, n_layers, seq_len, dvae_dir, num_classes):
+        super().__init__(n_embeds, dim, hidden_dim, n_heads, n_layers, seq_len, dvae_dir, num_classes)
+        self.mask_token = nn.Parameter(torch.randn((dim,)))
+        self.mask_id = -1
+
+        def cosine_schedule(t: torch.Tensor):
+            return torch.cos((math.pi / 2) * t)
+        
+        self.masking_schedule = cosine_schedule
+
+    @torch.no_grad()
+    def sample(self, n, label=None, n_timesteps=5, temp=0.5):
+        device = next(self.parameters()).device
+        if not exists(label):
+            label = torch.randint(0, self.num_classes, (n,), device=device)
+
+        # start out with all token positions masked out
+        masked_ids, masked_x = torch.full((n, self.seq_len), self.mask_id, device=device), self.mask_token[None,None,:].expand((n, self.seq_len, -1))
+        cond = self.condemb(label)
+        attn_mask = None
+
+        for step in range(1,n_timesteps+1):
+            _masked_x = masked_x
+            _masked_x = self.apply_positional_encoding(_masked_x)            
+            _masked_x = _masked_x + cond[:,None,:].expand(_masked_x.shape) # add label conditioning
+            
+            for layer in self.layers:
+                _masked_x = layer(_masked_x, attn_mask)
+
+            # sample new ids, along with confidences
+            logits = self.to_logits(_masked_x).softmax(dim=-1)
+            _max = logits.max(dim=-1)
+            sampled_ids, confidence = _max.indices, _max.values
+            confidence = torch.where(masked_ids==self.mask_id, confidence, 1.0)
+
+            # update tokens and masked positions according to masking schedule
+            t = step / n_timesteps 
+            ratio = self.masking_schedule(torch.tensor(t, dtype=torch.float, device=device)).item() 
+            remask_positions = (1-confidence).topk(dim=-1, k=int(ratio*self.seq_len)).indices
+            masked_ids = torch.where(masked_ids != self.mask_id, masked_ids, sampled_ids) # unmasked positions -> previous prediction, masked_positions -> current prediction  
+            masked_ids.scatter_(1, remask_positions, self.mask_id) # remask some positions according to schedule
+            masked_x = torch.where(masked_ids[..., None] == self.mask_id, masked_x, self.emb(sampled_ids))
+
+        ids = rearrange(masked_ids, 'B l -> (B l)')
+        out = self.dvae.construct_from_ids(ids)
+        return out, label
+    
+    def compute_loss(self, logits, ids, mask_id):
+        loss = compute_negative_log_likelihood(logits, ids, mask_id=mask_id)
+        return {"loss": loss}
+
+    def random_masking(self, ids, x):
+        (B, l, d), device = x.shape, x.device
+        t = torch.rand((B,), device=device)
+        ratio = self.masking_schedule(t)
+        masked_pos = torch.rand((B,l), device=device) <= ratio[:,None]
+        masked_ids = torch.where(masked_pos, self.mask_id, ids)
+        masked_x = torch.where(masked_pos[...,None], self.mask_token, x)
+        return masked_ids, masked_x
+
+    def forward(self, x=None, label=None, ids=None):
+        assert exists(x) or exists(ids)
+        if not exists(ids):
+            self.dvae.eval()
+            ids = self.dvae.get_indices(x)
+            ids = rearrange(ids, '(B l) -> B l', B=x.shape[0])
+
+        # ============= EMBED IDS =============
+        x = self.emb(ids)
+        B, l, d = x.shape
+
+        # ======== APPLY RANDOM MASKING =======
+        masked_ids, masked_x = self.random_masking(ids, x)
+
+        # ===== APPLY POSITIONAL ENCODINGS ====
+        masked_x = self.apply_positional_encoding(masked_x)
+        
+        cond = self.condemb(label)
+        masked_x = masked_x + cond[:,None,:].expand(masked_x.shape) # add label conditioning
+        
+        mask = None
+        # ========= APPLY TRANSFORMER =========
+        for layer in self.layers:
+            masked_x = layer(masked_x, mask)
+
+        logits = self.to_logits(masked_x) 
+
+        # compute loss
+        return self.compute_loss(logits, torch.where(masked_ids==self.mask_id, ids, self.mask_id), mask_id=self.mask_id) # compute loss ONLY on masked positions

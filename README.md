@@ -59,7 +59,7 @@ In python the model can be used like this:
 ```py
 from models.flow_matching import FlowMatchingModel
 
-fm_model = FlowMatchingModel(
+model = FlowMatchingModel(
     net='resnet', 
     dim=256, 
     n_layers=4, 
@@ -97,7 +97,7 @@ A Causal Transformer can be applied to predict a discrete sequence autoregressiv
 
 - An image $x \in R^{1 \times N \times N}$ is converted to a sequence of codes through the Discrete VAE: $C = Quantize(x) \in \{0,K\}^l, l=m*m$, where $p_{\theta}$ represents the 
 Transformer.
-- The Transformer is applied to model $C$ through next-token-prediction: $\hat c = p_{\theta}(C_i |C_{j<i}, label)$.
+- The Transformer is applied to model $C$ through next-token-prediction: $\hat c \sim p_{\theta}(C_i |C_{j<i}, label)$.
 - A code sequence produced through the transformer can be decoded into an image, with the discrete VAE's decoder: $\hat x = Decoder(q_{\hat c})$, where $q_{\hat c}$ is the quantized latent that corresponds to the sampled code sequence $\hat c$.
 
 To use this method, you need to train a discrete VAE first (either a VQ-VAE or an FSQ-VAE). having trained one, for example under `runs/fsq_vae`, you can use a causal transformer as follows:
@@ -105,8 +105,8 @@ To use this method, you need to train a discrete VAE first (either a VQ-VAE or a
 ```py
 from models.transformers import CausalTransformer
 
-transformer = CausalTransformer(
-    n_embeds=32, # must match the codebook size of the discrete vae 
+model = CausalTransformer(
+    n_embeds=27, # must match the codebook size of the discrete vae 
     dim=128, # transformer dimension 
     hidden_dim=256, # feed-forward layer hidden dim 
     n_heads=4, # attention heads 
@@ -123,3 +123,39 @@ for x in dloader: # x : [B, 1, 28, 28] (mnist images)
 
 # sampling
 samples, labels = model.sample(n=100, temp=0.5) # samples: [100, 1, 28, 28] (sampled images), temp is the temperature parameter to use when converting logits to probabilities -> probs = (logits / temp).softmax(dim=-1) 
+```
+
+### Masked Generative Transformer
+
+A Masked Generative Transformer models image synthesis as a discrete sequence generation, like the Causal Transformer. However the sequence is generated in a non-causal manner. As in the case of the Causal Transformer, it predict the image codes $C$ produced by a Discrete VAE.
+
+During training, given the image codes $C = \{C_i, i=1,...,l\}$ and a random mask $M = \{0,1\}^l$, we create $C_M$, by masking out positions $C_i$ where $M_i=1$. The Masked Generative Transformer $p_{\theta}$ is trained to predict the masked codes, given the unmasked ones. Mathematically, we optimize to find $p* = argmax_{\theta}\{logp_{\theta}(C_i | C_M, M_i=1 )\}$.
+
+At inference, we start with all codes masked out and a predifined number of timesteps. Then, at each timestep, we predict a token $\hat C_i$ at all masked positions. Each one of this tokens is sampled with a probability $P_i$ according to the output distribution of the model, at this position. We treat the probabilities as confidence scores, we keep the most confident tokens unmasked and remask the remaining ones, to predict in a future timestep. The number of tokens to unmask at each timestep can be fixed (uniformely split between timesteps) or defined by some schedule. In this project I am using  a cosine schedule, that unmasks fewer tokens at the beginning of generation and increases the rate of unmasking at the end. 
+
+The above algorithm closely follows the techniques proposed [MaskGIT](https://arxiv.org/pdf/2202.04200).
+
+As in the case of the Causal Transformer, to use this model, you need to train a discrete VAE first (either a VQ-VAE or an FSQ-VAE). having trained one, for example under `runs/fsq_vae`, you can use the Masked Generative Transformer as follows:
+
+```py
+from models.transformers import MaskedTransformer
+
+model = MaskedTransformer(
+    n_embeds=27, # must match the codebook size of the discrete vae 
+    dim=128, # transformer dimension 
+    hidden_dim=256, # feed-forward layer hidden dim 
+    n_heads=4, # attention heads 
+    n_layers=6, # transformer layers 
+    seq_len=49, # 7 * 7  
+    dvae_dir='runs/fsq_vae', # output dir of the discrete vae training  
+    num_classes=10 # mnist classes
+)
+
+# training 
+for x in dloader: # x : [B, 1, 28, 28] (mnist images)
+    loss_dict = model(x)
+    ...
+
+# sampling
+samples, labels = model.sample(n=100, n_timesteps=5) # samples: [100, 1, 28, 28] 
+```
