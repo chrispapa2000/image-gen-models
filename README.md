@@ -159,3 +159,15 @@ for x in dloader: # x : [B, 1, 28, 28] (mnist images)
 # sampling
 samples, labels = model.sample(n=100, n_timesteps=5) # samples: [100, 1, 28, 28] 
 ```
+
+## Sampling and Results
+
+After training a model you can sample images with: 
+```bash
+python sample.py runs/{model_dir}
+```
+Here are some generated images from the implemented generative algorithms:
+
+| VAE | Flow-Matching Resnet | Causal Transformer | Masked Generative Transformer |
+|-----|----------------------|--------------------|-------------------------------|
+|<img src="samples/cvae_kl0.9/grid.png" width="200">|<img src="samples/flow_matching/grid.png" width="200">|<img src="samples/causal_transformer/grid.png" width="200">|<img src="samples/masked_transformer/grid.png" width="200">|    
