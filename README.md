@@ -168,6 +168,9 @@ python sample.py runs/{model_dir}
 ```
 Here are some generated images from the implemented generative algorithms:
 
-| VAE | Flow-Matching Resnet | Causal Transformer | Masked Generative Transformer |
-|-----|----------------------|--------------------|-------------------------------|
-|<img src="samples/cvae_kl0.9/grid.png" width="200">|<img src="samples/flow_matching/grid.png" width="200">|<img src="samples/causal_transformer/grid.png" width="200">|<img src="samples/masked_transformer/grid.png" width="200">|    
+| Model Name | Samples |
+|------------|---------|
+| VAE | <img src="samples/cvae_kl0.9/grid.png" width="200"> |
+| Flow-Matching ResNet | <img src="samples/flow_matching/grid.png" width="200"> |
+| Causal Transformer | <img src="samples/causal_transformer/grid.png" width="200"> |
+| Masked Generative Transformer | <img src="samples/masked_transformer/grid.png" width="200"> |   
