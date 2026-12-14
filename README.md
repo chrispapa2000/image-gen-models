@@ -170,7 +170,7 @@ Here are some generated images from the implemented generative algorithms:
 
 | Model Name | Samples |
 |------------|---------|
-| VAE | <img src="samples/cvae_kl0.9/grid.png" width="200"> |
-| Flow-Matching ResNet | <img src="samples/flow_matching/grid.png" width="200"> |
-| Causal Transformer | <img src="samples/causal_transformer/grid.png" width="200"> |
-| Masked Generative Transformer | <img src="samples/masked_transformer/grid.png" width="200"> |   
+| VAE | <img src="samples/cvae_kl0.9/grid.png" width="400"> |
+| Flow-Matching ResNet | <img src="samples/flow_matching/grid.png" width="400"> |
+| Causal Transformer | <img src="samples/causal_transformer/grid.png" width="400"> |
+| Masked Generative Transformer | <img src="samples/masked_transformer/grid.png" width="400"> |   
